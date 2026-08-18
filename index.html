@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>瀚什博壹客户健康数据看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f0f2f5; color: #333; }
+        .container { max-width: 1440px; margin: 0 auto; padding: 24px; }
+        
+        .header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); color: white; padding: 32px 40px; border-radius: 16px; margin-bottom: 24px; position: relative; overflow: hidden; }
+        .header::before { content: ''; position: absolute; top: -50%; right: -10%; width: 300px; height: 300px; background: radial-gradient(circle, rgba(102, 126, 234, 0.3) 0%, transparent 70%); }
+        .header h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; position: relative; }
+        .header p { opacity: 0.8; font-size: 14px; position: relative; }
+        .header .update-time { position: absolute; right: 40px; top: 50%; transform: translateY(-50%); text-align: right; font-size: 13px; opacity: 0.7; }
+        
+        .lang-switch { position: absolute; right: 40px; top: 20px; display: flex; gap: 8px; z-index: 10; }
+        .lang-btn { padding: 6px 16px; border: 1px solid rgba(255,255,255,0.4); background: transparent; color: white; border-radius: 6px; cursor: pointer; font-size: 13px; transition: all 0.2s; }
+        .lang-btn:hover { border-color: white; }
+        .lang-btn.active { background: white; color: #1a1a2e; border-color: white; font-weight: 600; }
+        @media (max-width: 768px) {
+            .lang-switch { position: static; margin-bottom: 16px; }
+            .header .update-time { position: static; transform: none; text-align: left; margin-top: 8px; }
+        }
+        
+        .section { background: white; border-radius: 12px; padding: 24px; margin-bottom: 24px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+        .section-title { font-size: 18px; font-weight: 600; color: #1a1a2e; margin-bottom: 20px; padding-left: 12px; border-left: 4px solid #667eea; }
+        .section-subtitle { font-size: 14px; color: #666; margin-bottom: 16px; font-weight: 600; }
+        
+        .summary-cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-bottom: 24px; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); transition: transform 0.2s; }
+        .card:hover { transform: translateY(-2px); box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
+        .card-title { font-size: 12px; color: #666; margin-bottom: 4px; }
+        .card-value { font-size: 28px; font-weight: 700; color: #1a1a2e; }
+        .card-change { font-size: 12px; margin-top: 8px; }
+        .card-change.up { color: #52c41a; }
+        .card-change.down { color: #ff4d4f; }
+        
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+        th { background: #fafafa; font-weight: 600; color: #666; position: sticky; top: 0; }
+        tr:hover { background: #f9f9f9; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+        .badge-excellent { background: #e6f7e6; color: #52c41a; }
+        .badge-good { background: #e6f7ff; color: #1890ff; }
+        .badge-warning { background: #fff7e6; color: #faad14; }
+        .badge-danger { background: #fff1f0; color: #ff4d4f; }
+        
+        .radar-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+        .radar-card { background: #f9f9f9; border-radius: 10px; padding: 16px; text-align: center; cursor: pointer; transition: all 0.2s; }
+        .radar-card:hover { background: #e8e8e8; transform: translateY(-2px); }
+        .radar-card.selected { background: #e6f7e6; border: 2px solid #52c41a; }
+        .radar-card h4 { font-size: 13px; color: #333; margin-bottom: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .radar-card canvas { max-height: 200px; }
+        
+        .filter-buttons { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+        .filter-btn { padding: 6px 16px; border: 1px solid #d9d9d9; background: white; color: #666; border-radius: 6px; cursor: pointer; font-size: 12px; transition: all 0.2s; }
+        .filter-btn:hover { border-color: #667eea; color: #667eea; }
+        .filter-btn.active { background: #667eea; color: white; border-color: #667eea; }
+        
+        .tab-container { margin-bottom: 20px; }
+        .tab-buttons { display: flex; gap: 0; border-bottom: 2px solid #e8e8e8; }
+        .tab-btn { padding: 12px 24px; background: none; border: none; color: #666; font-size: 14px; cursor: pointer; position: relative; transition: color 0.2s; }
+        .tab-btn:hover { color: #667eea; }
+        .tab-btn.active { color: #667eea; font-weight: 600; }
+        .tab-btn.active::after { content: ''; position: absolute; bottom: -2px; left: 0; right: 0; height: 2px; background: #667eea; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
+        .comparison-table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        .comparison-table th, .comparison-table td { padding: 12px 16px; text-align: center; border: 1px solid #e8e8e8; }
+        .comparison-table th { background: #667eea; color: white; font-weight: 600; }
+        .comparison-table td:first-child { text-align: left; font-weight: 600; background: #fafafa; }
+        .comparison-table .highlight { background: #e6f7e6; font-weight: 700; }
+        
+        /* Comparison Section */
+        .comparison-section { background: white; border-radius: 12px; padding: 24px; margin-bottom: 24px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+        .comparison-header { display: flex; align-items: center; gap: 20px; margin-bottom: 20px; flex-wrap: wrap; }
+        .comparison-select { padding: 8px 16px; border: 1px solid #d9d9d9; border-radius: 6px; font-size: 14px; min-width: 200px; }
+        .comparison-select:focus { outline: none; border-color: #667eea; }
+        .comparison-btn { padding: 8px 24px; background: #667eea; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; transition: background 0.2s; }
+        .comparison-btn:hover { background: #5a6fd6; }
+        .comparison-radar-container { max-width: 600px; margin: 0 auto; }
+        .comparison-legend { display: flex; justify-content: center; gap: 30px; margin-top: 16px; }
+        .legend-item { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+        .legend-color { width: 16px; height: 16px; border-radius: 4px; }
+        .comparison-diff { margin-top: 24px; }
+        .diff-table { width: 100%; border-collapse: collapse; }
+        .diff-table th, .diff-table td { padding: 10px 12px; text-align: center; border: 1px solid #e8e8e8; font-size: 13px; }
+        .diff-table th { background: #f5f5f5; font-weight: 600; }
+        .diff-positive { color: #52c41a; font-weight: 600; }
+        .diff-negative { color: #ff4d4f; font-weight: 600; }
+        
+        @media (max-width: 1200px) {
+            .summary-cards { grid-template-columns: repeat(3, 1fr); }
+            .radar-grid { grid-template-columns: repeat(3, 1fr); }
+        }
+        @media (max-width: 768px) {
+            .summary-cards { grid-template-columns: repeat(2, 1fr); }
+            .radar-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <div class="lang-switch">
+                <button class="lang-btn active" data-lang="zh" onclick="setLanguage('zh')">中文</button>
+                <button class="lang-btn" data-lang="en" onclick="setLanguage('en')">EN</button>
+            </div>
+            <h1 data-i18n="title">瀚什博壹客户健康数据看板</h1>
+            <p data-i18n="subtitle">ORG 6952｜2026年1-7月经营与自动化健康指标</p>
+            <div class="update-time">
+                <div><span data-i18n="updateTime">数据更新</span>：2026-07-31</div>
+                <div><span data-i18n="coverPlatforms">覆盖平台</span>：TIKTOK / LAZADA / SHOPEE</div>
+            </div>
+        </div>
+        
+        <!-- Summary Cards -->
+        <div class="summary-cards">
+            <div class="card"><div class="card-title" data-i18n="cardMonthOrders">7月订单数</div><div class="card-value">65,605</div><div class="card-change down" data-i18n="chgOrders">↓ 19.0% vs 6月</div></div>
+            <div class="card"><div class="card-title" data-i18n="cardMonthAmount">7月订单金额</div><div class="card-value">¥196.38万</div><div class="card-change down" data-i18n="chgAmount">↓ 22.0% vs 6月</div></div>
+            <div class="card"><div class="card-title" data-i18n="cardMonthMessages">7月买家咨询消息</div><div class="card-value">13,851</div><div class="card-change down" data-i18n="chgMessages">↓ 35.7% vs 6月</div></div>
+            <div class="card"><div class="card-title" data-i18n="cardBotShare">机器人售前接待占比</div><div class="card-value">66.50%</div><div class="card-change up" data-i18n="aboveBotLine">高于健康线 16.50pp</div></div>
+            <div class="card"><div class="card-title" data-i18n="cardConvAdv">机器人售前转化优势</div><div class="card-value">+14.22pp</div><div class="card-change up" data-i18n="aheadHuman">领先人工接待</div></div>
+        </div>
+        
+        <!-- 1-7月经营趋势 -->
+        <div class="section">
+            <div class="section-title" data-i18n="monthlyTitle">1-7月经营趋势</div>
+            <div class="table-container"><table class="comparison-table">
+                <thead><tr><th data-i18n="month">月份</th><th data-i18n="orders">订单量</th><th data-i18n="mom">订单环比</th><th data-i18n="orderAmount">订单金额</th><th data-i18n="buyerMessages">买家咨询消息</th></tr></thead>
+                <tbody>
+                    <tr><td>1月</td><td>55,234</td><td>—</td><td>¥1,944,206.66</td><td>16,354</td></tr>
+                    <tr><td>2月</td><td>49,833</td><td><span class="badge badge-danger">-9.8%</span></td><td>¥1,687,189.64</td><td>13,356</td></tr>
+                    <tr><td>3月</td><td>52,901</td><td><span class="badge badge-excellent">+6.2%</span></td><td>¥1,869,514.12</td><td>14,475</td></tr>
+                    <tr><td>4月</td><td>58,599</td><td><span class="badge badge-excellent">+10.8%</span></td><td>¥1,918,568.53</td><td>15,710</td></tr>
+                    <tr><td>5月</td><td class="highlight">110,039</td><td><span class="badge badge-excellent">+87.8%</span></td><td class="highlight">¥3,106,461.51</td><td>18,830</td></tr>
+                    <tr><td>6月</td><td>80,986</td><td><span class="badge badge-danger">-26.4%</span></td><td>¥2,515,983.09</td><td class="highlight">21,552</td></tr>
+                    <tr><td>7月</td><td>65,605</td><td><span class="badge badge-danger">-19.0%</span></td><td>¥1,963,773.61</td><td>13,851</td></tr>
+                    <tr><td data-i18n="periodTotal">周期合计</td><td class="highlight">473,197</td><td>—</td><td class="highlight">¥15,005,697.16</td><td class="highlight">114,128</td></tr>
+                </tbody>
+            </table></div>
+        </div>
+        
+        <!-- 客户健康指标 -->
+        <div class="section">
+            <div class="section-title" data-i18n="healthTitle">客户健康指标检查</div>
+            <p style="font-size:12px;color:#999;margin-bottom:16px" data-i18n="benchmarkNote">行业健康标杆保持原阈值，本期 9 项指标中 8 项达标、1 项异常。</p>
+            <div class="table-container"><table class="comparison-table">
+                <thead><tr><th data-i18n="metric">指标</th><th data-i18n="currentValue">本期值</th><th data-i18n="benchmark">行业健康标杆</th><th data-i18n="status">状态</th></tr></thead>
+                <tbody>
+                    <tr><td data-i18n="mNonLeyan">非乐聊人工接待占比</td><td>0.77%</td><td>≤ 10%</td><td><span class="badge badge-excellent" data-i18n="healthy">达标</span></td></tr>
+                    <tr><td data-i18n="mBotShare">机器人接待售前买家占比</td><td>66.50%</td><td>≥ 50%</td><td><span class="badge badge-excellent" data-i18n="healthy">达标</span></td></tr>
+                    <tr><td data-i18n="mConvGap">机器人与人工售前转化率差</td><td class="highlight">+14.22pp</td><td>≥ 0</td><td><span class="badge badge-excellent" data-i18n="healthy">达标</span></td></tr>
+                    <tr><td data-i18n="mConvRatio">转化优势占人工转化率比例</td><td class="highlight">117.81%</td><td>≥ 10%</td><td><span class="badge badge-excellent" data-i18n="healthy">达标</span></td></tr>
+                    <tr><td data-i18n="mBotCancel">机器人弃单沟通率</td><td>76.61%</td><td>≥ 50%</td><td><span class="badge badge-excellent" data-i18n="healthy">达标</span></td></tr>
+                    <tr><td data-i18n="mNonCod">非 COD 催付开启占比</td><td>88.59%</td><td>≥ 80%</td><td><span class="badge badge-excellent" data-i18n="healthy">达标</span></td></tr>
+                    <tr><td data-i18n="mReminder">催付订单覆盖占比</td><td>91.59%</td><td>≥ 80%</td><td><span class="badge badge-excellent" data-i18n="healthy">达标</span></td></tr>
+                    <tr><td data-i18n="mLogistics">物流呵护订单占比</td><td>93.58%</td><td>≥ 80%</td><td><span class="badge badge-excellent" data-i18n="healthy">达标</span></td></tr>
+                    <tr><td data-i18n="mRecoveryGap">沟通与未沟通弃单挽回率差</td><td>-12.61pp</td><td>≥ 0</td><td><span class="badge badge-danger" data-i18n="abnormal">异常</span></td></tr>
+                </tbody>
+            </table></div>
+        </div>
+        
+        <!-- 自动化与自学习 -->
+        <div class="section">
+            <div class="section-title" data-i18n="automationTitle">自动化覆盖与自学习</div>
+            <div class="summary-cards" style="margin-bottom:0">
+                <div class="card"><div class="card-title" data-i18n="activeAgents">近7日登录客服</div><div class="card-value">2</div><div class="card-change" data-i18n="activeAccounts">个活跃账号</div></div>
+                <div class="card"><div class="card-title" data-i18n="autoReplies">官方自动回复消息</div><div class="card-value">19,503</div><div class="card-change up" data-i18n="automationInUse">自动化持续使用</div></div>
+                <div class="card"><div class="card-title" data-i18n="selfLearning">模型自学习</div><div class="card-value" data-i18n="enabled">已开启</div><div class="card-change up" data-i18n="modelActive">模型功能正常</div></div>
+                <div class="card"><div class="card-title" data-i18n="knowledgeEnabled">知识启用率</div><div class="card-value">54.0%</div><div class="card-change" data-i18n="knowledgeRatio">277 / 513 条</div></div>
+                <div class="card"><div class="card-title" data-i18n="externalApi">外部 API 消息</div><div class="card-value">0</div><div class="card-change" data-i18n="notUsed">本期未使用</div></div>
+            </div>
+        </div>
+        
+        <!-- 运营结论 -->
+        <div class="section">
+            <div class="section-title" data-i18n="actionTitle">运营结论与建议</div>
+            <table class="comparison-table"><thead><tr><th data-i18n="priority">优先级</th><th data-i18n="finding">发现</th><th data-i18n="recommendation">建议</th></tr></thead><tbody>
+                <tr><td><span class="badge badge-danger">P0</span></td><td data-i18n="findingRecovery">弃单沟通后的挽回率低于未沟通订单 12.61pp</td><td data-i18n="recRecovery">按站点、金额、取消原因和触达时间分层，重做沟通对象筛选与话术。</td></tr>
+                <tr><td><span class="badge badge-warning">P1</span></td><td data-i18n="findingTrend">5月订单达到峰值，6-7月连续回落</td><td data-i18n="recTrend">复盘5月活动与流量来源，检查投放、站点结构和复购承接。</td></tr>
+                <tr><td><span class="badge badge-good">P2</span></td><td data-i18n="findingKnowledge">知识启用率为 54.0%，仍有 236 条未启用</td><td data-i18n="recKnowledge">建立周度审核机制，优先启用高频问题和高转化场景知识。</td></tr>
+            </tbody></table>
+        </div>
+        
+        <!-- SHOPEE聊天满意度对比 -->
+        <div class="section">
+            <div class="section-title" data-i18n="satTitle">SHOPEE聊天满意度对比（7月 vs 8月）</div>
+            <p style="font-size: 12px; color: #999; margin-bottom: 16px;" data-i18n="satNote">8月上线新功能后，各店铺满意度变化</p>
+            
+            <!-- 本土店 -->
+            <div class="section-subtitle" data-i18n="localStores">本土店（LOCAL）</div>
+            <table class="comparison-table">
+                <thead>
+                    <tr><th data-i18n="storeName">店铺名称</th><th data-i18n="region">区域</th><th data-i18n="julSat">7月满意度</th><th data-i18n="augSat">8月满意度</th><th data-i18n="change">变化</th><th data-i18n="trend">趋势</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>ANTA Singapore</td><td>SG</td><td>81.82%</td><td class="highlight">88.24%</td><td class="diff-positive">+6.42pp</td><td><span class="badge badge-excellent" data-i18n="badgeImproved">提升</span></td></tr>
+                    <tr><td>Salomon Official Store</td><td>SG</td><td>66.67%</td><td class="highlight">76.00%</td><td class="diff-positive">+9.33pp</td><td><span class="badge badge-excellent" data-i18n="badgeImproved">提升</span></td></tr>
+                    <tr><td>Salomon Malaysia</td><td>MY</td><td>58.44%</td><td class="highlight">72.22%</td><td class="diff-positive">+13.78pp</td><td><span class="badge badge-excellent" data-i18n="badgeBigImproved">大幅提升</span></td></tr>
+                    <tr><td>WILSON Indonesia Official Store</td><td>ID</td><td>58.00%</td><td class="highlight">71.01%</td><td class="diff-positive">+13.01pp</td><td><span class="badge badge-excellent" data-i18n="badgeBigImproved">大幅提升</span></td></tr>
+                    <tr><td>ANTA Indonesia Official Store</td><td>ID</td><td>69.91%</td><td class="highlight">73.85%</td><td class="diff-positive">+3.94pp</td><td><span class="badge badge-excellent" data-i18n="badgeImproved">提升</span></td></tr>
+                    <tr><td>SALOMON ID Official Store</td><td>ID</td><td>49.38%</td><td class="highlight">54.04%</td><td class="diff-positive">+4.66pp</td><td><span class="badge badge-excellent" data-i18n="badgeImproved">提升</span></td></tr>
+                    <tr><td>Wilson Official Store(MY)</td><td>MY</td><td>60.00%</td><td>55.56%</td><td class="diff-negative">-4.44pp</td><td><span class="badge badge-danger" data-i18n="badgeDeclined">下降</span></td></tr>
+                    <tr><td>Wilson Official Store(SG)</td><td>SG</td><td>-</td><td>100.00%</td><td data-i18n="badgeNew">新增</td><td><span class="badge badge-excellent" data-i18n="badgeNew">新增</span></td></tr>
+                </tbody>
+            </table>
+            
+            <!-- 跨境店 -->
+            <div class="section-subtitle" style="margin-top: 24px;" data-i18n="crossStores">跨境店（CROSS）</div>
+            <table class="comparison-table">
+                <thead>
+                    <tr><th data-i18n="storeName">店铺名称</th><th data-i18n="region">区域</th><th data-i18n="julSat">7月满意度</th><th data-i18n="augSat">8月满意度</th><th data-i18n="change">变化</th><th data-i18n="trend">趋势</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>ANTA Official Store(TH)</td><td>TH</td><td>47.54%</td><td class="highlight">49.32%</td><td class="diff-positive">+1.78pp</td><td><span class="badge badge-excellent" data-i18n="badgeImproved">提升</span></td></tr>
+                    <tr><td>ANTA Sports Official Store(MY)</td><td>MY</td><td>61.54%</td><td>56.25%</td><td class="diff-negative">-5.29pp</td><td><span class="badge badge-danger" data-i18n="badgeDeclined">下降</span></td></tr>
+                </tbody>
+            </table>
+            
+            <div style="margin-top: 16px; padding: 16px; background: #e6f7e6; border-radius: 8px; border-left: 4px solid #52c41a;">
+                <strong data-i18n="summary">总结：</strong><span data-i18n="summaryText">10家有满意度数据的店铺中，7家提升，2家下降，1家新增。本土店平均提升约+7.2pp，新功能上线效果显著。</span>
+            </div>
+        </div>
+        
+        <!-- 客户健康结论 -->
+        <div class="section">
+            <div class="section-title" data-i18n="diagnosisTitle">健康诊断补充</div>
+            <p style="font-size:14px;line-height:1.8;color:#555" data-i18n="diagnosisText">机器人沟通后的弃单挽回率比人工高 1.21pp，说明机器人执行能力并非主要问题；当前更应优化哪些订单进入挽回、何时触达以及使用什么话术，而不是单纯增加沟通量。</p>
+        </div>
+        
+        <!-- 平台店铺数据 -->
+        <div class="section">
+            <div class="section-title" data-i18n="platTitle">平台店铺运营数据</div>
+            <div class="tab-container">
+                <div class="tab-buttons">
+                    <button class="tab-btn active" onclick="switchTab('tiktok', this)">TIKTOK</button>
+                    <button class="tab-btn" onclick="switchTab('lazada', this)">LAZADA</button>
+                    <button class="tab-btn" onclick="switchTab('shopee', this)">SHOPEE</button>
+                </div>
+                
+                <!-- TIKTOK -->
+                <div id="tiktok" class="tab-content active" style="margin-top: 20px;">
+                    <div class="summary-cards">
+                        <div class="card"><div class="card-title" data-i18n="avgReply">平均回复率</div><div class="card-value">92.31%</div></div>
+                        <div class="card"><div class="card-title" data-i18n="sessionSat">会话满意率</div><div class="card-value">65.35%</div></div>
+                        <div class="card"><div class="card-title" data-i18n="totalSessions">总会话数</div><div class="card-value">165,366</div></div>
+                        <div class="card"><div class="card-title" data-i18n="activeStores">活跃店铺</div><div class="card-value">16</div></div>
+                    </div>
+                    
+                    <div class="section-subtitle" data-i18n="shopRadarTitle">店铺六边形能力图</div>
+                    <p style="font-size: 12px; color: #999; margin-bottom: 12px;" data-i18n="tiktokDims">维度：回复率 | 满意率 | 响应速度(min) | 会话数</p>
+                    <div class="filter-buttons">
+                        <button class="filter-btn active" onclick="filterShopRadar('tiktok', 'all', this)" data-i18n="all">全部</button>
+                        <button class="filter-btn" onclick="filterShopRadar('tiktok', 'ID', this)" data-i18n="id">印尼</button>
+                        <button class="filter-btn" onclick="filterShopRadar('tiktok', 'VN', this)" data-i18n="vn">越南</button>
+                        <button class="filter-btn" onclick="filterShopRadar('tiktok', 'SG', this)" data-i18n="sg">新加坡</button>
+                        <button class="filter-btn" onclick="filterShopRadar('tiktok', 'PH', this)" data-i18n="ph">菲律宾</button>
+                        <button class="filter-btn" onclick="filterShopRadar('tiktok', 'TH', this)" data-i18n="th">泰国</button>
+                        <button class="filter-btn" onclick="filterShopRadar('tiktok', 'MY', this)" data-i18n="my">马来</button>
+                    </div>
+                    <div class="radar-grid" id="tiktokRadarGrid"></div>
+                    
+                    <!-- 店铺两两对比 -->
+                    <div style="margin-top: 24px; padding: 20px; background: #f9f9f9; border-radius: 10px;">
+                        <div class="section-subtitle" data-i18n="shopCompare">店铺两两对比</div>
+                        <div class="comparison-header">
+                            <select id="tiktokShop1" class="comparison-select"><option value="" data-i18n="selectShop1">选择店铺1</option></select>
+                            <span style="font-size: 16px; color: #999;">VS</span>
+                            <select id="tiktokShop2" class="comparison-select"><option value="" data-i18n="selectShop2">选择店铺2</option></select>
+                            <button class="comparison-btn" onclick="compareShops('tiktok')" data-i18n="compare">对比</button>
+                        </div>
+                        <div id="tiktokShopComparison" style="display: none;">
+                            <div class="comparison-radar-container"><canvas id="tiktokShopRadar"></canvas></div>
+                            <div class="comparison-legend">
+                                <div class="legend-item"><div class="legend-color" style="background: #667eea;"></div><span id="tiktokShop1Legend" data-i18n="legend1">店铺1</span></div>
+                                <div class="legend-item"><div class="legend-color" style="background: #ff4d4f;"></div><span id="tiktokShop2Legend" data-i18n="legend2">店铺2</span></div>
+                            </div>
+                            <div id="tiktokShopDiff" class="comparison-diff"></div>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-top: 24px;">
+                        <div class="section-subtitle" data-i18n="localStores">本土店（LOCAL）</div>
+                        <div class="table-container">
+                            <table id="tiktokLocalTable">
+                                <thead><tr><th data-i18n="storeName">店铺名称</th><th data-i18n="region">区域</th><th data-i18n="replyRate">回复率</th><th data-i18n="satRate">满意率</th><th data-i18n="respTime">响应时长</th><th data-i18n="sessions">会话数</th><th data-i18n="rating">评级</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div style="margin-top: 24px;">
+                        <div class="section-subtitle" data-i18n="crossStores">跨境店（CROSS）</div>
+                        <div class="table-container">
+                            <table id="tiktokCrossTable">
+                                <thead><tr><th data-i18n="storeName">店铺名称</th><th data-i18n="region">区域</th><th data-i18n="replyRate">回复率</th><th data-i18n="satRate">满意率</th><th data-i18n="respTime">响应时长</th><th data-i18n="sessions">会话数</th><th data-i18n="rating">评级</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- LAZADA -->
+                <div id="lazada" class="tab-content" style="margin-top: 20px;">
+                    <div class="summary-cards">
+                        <div class="card"><div class="card-title" data-i18n="avgReply">平均回复率</div><div class="card-value">98.00%</div></div>
+                        <div class="card"><div class="card-title" data-i18n="activeStores">活跃店铺</div><div class="card-value">10</div></div>
+                    </div>
+                    <div style="margin-top: 16px;">
+                        <div class="section-subtitle" data-i18n="localStores">本土店（LOCAL）</div>
+                        <div class="table-container">
+                            <table id="lazadaLocalTable">
+                                <thead><tr><th data-i18n="storeName">店铺名称</th><th data-i18n="region">区域</th><th data-i18n="replyRate">回复率</th><th data-i18n="rating">评级</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div style="margin-top: 24px;">
+                        <div class="section-subtitle" data-i18n="crossStores">跨境店（CROSS）</div>
+                        <div class="table-container">
+                            <table id="lazadaCrossTable">
+                                <thead><tr><th data-i18n="storeName">店铺名称</th><th data-i18n="region">区域</th><th data-i18n="replyRate">回复率</th><th data-i18n="rating">评级</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- SHOPEE -->
+                <div id="shopee" class="tab-content" style="margin-top: 20px;">
+                    <div class="summary-cards">
+                        <div class="card"><div class="card-title" data-i18n="avgReply">平均回复率</div><div class="card-value">96.43%</div></div>
+                        <div class="card"><div class="card-title" data-i18n="chatSat">聊天满意度</div><div class="card-value">63.10%</div></div>
+                        <div class="card"><div class="card-title" data-i18n="avgRating">平均店铺评价</div><div class="card-value">4.91</div></div>
+                        <div class="card"><div class="card-title" data-i18n="activeStores">活跃店铺</div><div class="card-value">28</div></div>
+                    </div>
+                    
+                    <div class="section-subtitle" data-i18n="shopRadarTitle">店铺六边形能力图</div>
+                    <p style="font-size: 12px; color: #999; margin-bottom: 12px;" data-i18n="shopeeDims">维度：回复率 | 聊天满意度 | 首次响应时长(min) | 平均响应时长(min) | 评价</p>
+                    <div class="filter-buttons">
+                        <button class="filter-btn active" onclick="filterShopRadar('shopee', 'all', this)" data-i18n="all">全部</button>
+                        <button class="filter-btn" onclick="filterShopRadar('shopee', 'ID', this)" data-i18n="id">印尼</button>
+                        <button class="filter-btn" onclick="filterShopRadar('shopee', 'VN', this)" data-i18n="vn">越南</button>
+                        <button class="filter-btn" onclick="filterShopRadar('shopee', 'SG', this)" data-i18n="sg">新加坡</button>
+                        <button class="filter-btn" onclick="filterShopRadar('shopee', 'PH', this)" data-i18n="ph">菲律宾</button>
+                        <button class="filter-btn" onclick="filterShopRadar('shopee', 'TH', this)" data-i18n="th">泰国</button>
+                        <button class="filter-btn" onclick="filterShopRadar('shopee', 'MY', this)" data-i18n="my">马来</button>
+                    </div>
+                    <div class="radar-grid" id="shopeeRadarGrid"></div>
+                    
+                    <!-- 店铺两两对比 -->
+                    <div style="margin-top: 24px; padding: 20px; background: #f9f9f9; border-radius: 10px;">
+                        <div class="section-subtitle" data-i18n="shopCompare">店铺两两对比</div>
+                        <div class="comparison-header">
+                            <select id="shopeeShop1" class="comparison-select"><option value="" data-i18n="selectShop1">选择店铺1</option></select>
+                            <span style="font-size: 16px; color: #999;">VS</span>
+                            <select id="shopeeShop2" class="comparison-select"><option value="" data-i18n="selectShop2">选择店铺2</option></select>
+                            <button class="comparison-btn" onclick="compareShops('shopee')" data-i18n="compare">对比</button>
+                        </div>
+                        <div id="shopeeShopComparison" style="display: none;">
+                            <div class="comparison-radar-container"><canvas id="shopeeShopRadar"></canvas></div>
+                            <div class="comparison-legend">
+                                <div class="legend-item"><div class="legend-color" style="background: #667eea;"></div><span id="shopeeShop1Legend" data-i18n="legend1">店铺1</span></div>
+                                <div class="legend-item"><div class="legend-color" style="background: #ff4d4f;"></div><span id="shopeeShop2Legend" data-i18n="legend2">店铺2</span></div>
+                            </div>
+                            <div id="shopeeShopDiff" class="comparison-diff"></div>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-top: 24px;">
+                        <div class="section-subtitle" data-i18n="localStores">本土店（LOCAL）</div>
+                        <div class="table-container">
+                            <table id="shopeeLocalTable">
+                                <thead><tr><th data-i18n="storeName">店铺名称</th><th data-i18n="region">区域</th><th data-i18n="replyRate">回复率</th><th data-i18n="chatSat">聊天满意度</th><th data-i18n="ratingScore">评价</th><th data-i18n="rating">评级</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div style="margin-top: 24px;">
+                        <div class="section-subtitle" data-i18n="crossStores">跨境店（CROSS）</div>
+                        <div class="table-container">
+                            <table id="shopeeCrossTable">
+                                <thead><tr><th data-i18n="storeName">店铺名称</th><th data-i18n="region">区域</th><th data-i18n="replyRate">回复率</th><th data-i18n="chatSat">聊天满意度</th><th data-i18n="ratingScore">评价</th><th data-i18n="rating">评级</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div style="text-align: center; padding: 24px; color: #999; font-size: 12px;">
+            <p data-i18n="footerSource">数据来源：乐聊Metabase客服健康指标 + TIKTOK/LAZADA/SHOPEE平台店铺数据</p>
+            <p style="margin-top: 4px;" data-i18n="footerUpdate">更新时间：2026-07-31 | 跨境电商客服管理系统</p>
+        </div>
+    </div>
+    
+    <script>
+        // ===== 国际化 =====
+        const I18N = {
+            zh: {
+                title: '跨境电商客服数据看板',
+                subtitle: '整合乐聊Metabase客服健康指标与平台店铺运营数据',
+                updateTime: '数据更新',
+                coverPlatforms: '覆盖平台',
+                cardBuyers: '7月接待买家数',
+                cardConv: '7月接待转化率',
+                cardAmount: '7月下单金额',
+                cardAvgResp: '7月平均响应时长',
+                card5m: '7月5分钟响应率',
+                chgUp14: '↑ 14.1% vs 6月',
+                chgDown305: '↓ 3.05pp vs 6月',
+                chgDown54: '↓ 5.4% vs 6月',
+                chgUp55: '↑ 55min vs 6月',
+                chgDown011: '↓ 0.11pp vs 6月',
+                coreTitle: '5-7月核心指标对比',
+                metric: '指标',
+                may: '5月',
+                jun: '6月',
+                jul: '7月',
+                trend: '趋势',
+                buyersServed: '接待买家数',
+                convRate: '接待转化率',
+                botConv: '机器人接待转化率',
+                humanConv: '人工接待转化率',
+                humanAvgResp: '人工平均响应时长',
+                human5m: '人工5分钟响应率',
+                human30m: '人工30分钟响应率',
+                badgeSteadyGrowth: '持续增长',
+                badgeJulDown: '7月下降',
+                badgeWorsening: '持续恶化',
+                badgeStable: '基本稳定',
+                badgeSlightDown: '有所下降',
+                agentRespTitle: '客服账号响应指标对比（5-7月）',
+                agentAccount: '客服账号',
+                questions: '问题数',
+                response: '响应',
+                rate5m: '5分钟响应率',
+                receptionTitle: '客服账号被接待率对比（5-7月）',
+                receptionNote: '指标：买家咨询X分钟内被人工接待率 + 买家咨询平均等待人工接待时长（响应表口径），问题数 = 响应买家问题数',
+                rate1mRecv: '1分钟被接待率',
+                rate5mRecv: '5分钟被接待率',
+                avgWait: '平均等待',
+                agentNonLeyan: '非乐聊帐号',
+                robotTitle: '机器人表现数据（5-7月对比）',
+                recovery: '弃单挽回',
+                recoverable: '可挽回弃单数',
+                recovered: '挽回数',
+                recoverRate: '挽回率',
+                recoverAmount: '挽回金额',
+                payment: '催付款效果',
+                reminded: '催付订单数',
+                paidAfter: '催付后付款数',
+                paidRate: '催付后付款率',
+                noRemindRate: '未催付付款率',
+                julBreakdown: '7月弃单类型明细',
+                type: '弃单类型',
+                refundOnly: '仅退款',
+                cancel: '取消订单',
+                return: '退货/退款',
+                badgeVolatile: '波动',
+                satTitle: 'SHOPEE聊天满意度对比（7月 vs 8月）',
+                satNote: '8月上线新功能后，各店铺满意度变化',
+                localStores: '本土店（LOCAL）',
+                crossStores: '跨境店（CROSS）',
+                storeName: '店铺名称',
+                region: '区域',
+                julSat: '7月满意度',
+                augSat: '8月满意度',
+                change: '变化',
+                badgeImproved: '提升',
+                badgeBigImproved: '大幅提升',
+                badgeDeclined: '下降',
+                badgeNew: '新增',
+                summary: '总结：',
+                summaryText: '10家有满意度数据的店铺中，7家提升，2家下降，1家新增。本土店平均提升约+7.2pp，新功能上线效果显著。',
+                agentRadarTitle: '客服账号六边形能力图（7月数据）',
+                agentRadarDims: '维度：售前5分钟响应率 | 总体5分钟响应率 | 转化率 | 售前平均响应时间 | 总体平均响应时间 | 接待量 | 5分钟被接待率',
+                compareTitle: '客服账号两两对比',
+                selectAgent1: '选择客服账号1',
+                selectAgent2: '选择客服账号2',
+                compare: '对比',
+                legend1: '账号1',
+                legend2: '账号2',
+                diff: '差异',
+                alertAgent: '请选择两个不同的客服账号',
+                platTitle: '平台店铺运营数据',
+                avgReply: '平均回复率',
+                sessionSat: '会话满意率',
+                totalSessions: '总会话数',
+                activeStores: '活跃店铺',
+                shopRadarTitle: '店铺六边形能力图',
+                tiktokDims: '维度：回复率 | 满意率 | 响应速度(min) | 会话数',
+                all: '全部',
+                id: '印尼',
+                vn: '越南',
+                sg: '新加坡',
+                ph: '菲律宾',
+                th: '泰国',
+                my: '马来',
+                shopCompare: '店铺两两对比',
+                selectShop1: '选择店铺1',
+                selectShop2: '选择店铺2',
+                alertShop: '请选择两个不同的店铺',
+                replyRate: '回复率',
+                satRate: '满意率',
+                respTime: '响应时长',
+                sessions: '会话数',
+                rating: '评级',
+                chatSat: '聊天满意度',
+                avgRating: '平均店铺评价',
+                shopeeDims: '维度：回复率 | 聊天满意度 | 首次响应时长(min) | 平均响应时长(min) | 评价',
+                ratingScore: '评价',
+                footerSource: '数据来源：乐聊Metabase客服健康指标 + TIKTOK/LAZADA/SHOPEE平台店铺数据',
+                footerUpdate: '更新时间：2026-07-31 | 跨境电商客服管理系统',
+                radarPre5m: '售前5分钟响应率',
+                radarOverall5m: '总体5分钟响应率',
+                radarConv: '转化率',
+                radarPreResp: '售前响应时间',
+                radarOverallResp: '总体响应时间',
+                radarVolume: '接待量',
+                radarRecv5m: '5分钟被接待率',
+                radarReply: '回复率',
+                radarSat: '满意率',
+                radarSpeed: '响应速度',
+                radarSessions: '会话数',
+                radarChatSat: '聊天满意度',
+                radarFirstResp: '首次响应时长',
+                radarAvgResp: '平均响应时长',
+                unitScore: '分',
+                excellent: '优秀',
+                good: '良好',
+                below: '不达标'
+            },
+            en: {
+                title: 'Cross-border E-commerce Customer Service Dashboard',
+                subtitle: 'Leyan Metabase customer service health metrics & platform store operations',
+                updateTime: 'Data updated',
+                coverPlatforms: 'Platforms',
+                cardBuyers: 'Jul Buyers Served',
+                cardConv: 'Jul Conversion Rate',
+                cardAmount: 'Jul Order Amount',
+                cardAvgResp: 'Jul Avg Response Time',
+                card5m: 'Jul 5-min Response Rate',
+                chgUp14: '↑ 14.1% vs Jun',
+                chgDown305: '↓ 3.05pp vs Jun',
+                chgDown54: '↓ 5.4% vs Jun',
+                chgUp55: '↑ 55min vs Jun',
+                chgDown011: '↓ 0.11pp vs Jun',
+                coreTitle: 'Core Metrics (May-Jul)',
+                metric: 'Metric',
+                may: 'May',
+                jun: 'Jun',
+                jul: 'Jul',
+                trend: 'Trend',
+                buyersServed: 'Buyers Served',
+                convRate: 'Conversion Rate',
+                botConv: 'Bot Conversion Rate',
+                humanConv: 'Human Conversion Rate',
+                humanAvgResp: 'Human Avg Response Time',
+                human5m: 'Human 5-min Response Rate',
+                human30m: 'Human 30-min Response Rate',
+                badgeSteadyGrowth: 'Steady Growth',
+                badgeJulDown: 'Down in Jul',
+                badgeWorsening: 'Worsening',
+                badgeStable: 'Stable',
+                badgeSlightDown: 'Slightly Down',
+                agentRespTitle: 'Agent Response Metrics (May-Jul)',
+                agentAccount: 'Agent Account',
+                questions: 'Questions',
+                response: 'Response',
+                rate5m: '5-min Response Rate',
+                receptionTitle: 'Agent Reception Rate (May-Jul)',
+                receptionNote: 'Metrics: buyer questions answered by human agents within X min + avg wait time (response basis); questions = questions responded',
+                rate1mRecv: '1-min Reception Rate',
+                rate5mRecv: '5-min Reception Rate',
+                avgWait: 'Avg Wait',
+                agentNonLeyan: 'Non-Leyan Account',
+                robotTitle: 'Bot Performance (May-Jul)',
+                recovery: 'Abandoned-order Recovery',
+                recoverable: 'Recoverable',
+                recovered: 'Recovered',
+                recoverRate: 'Recovery Rate',
+                recoverAmount: 'Recovered Amount',
+                payment: 'Payment Reminder',
+                reminded: 'Reminded Orders',
+                paidAfter: 'Paid After Reminder',
+                paidRate: 'Payment Rate After Reminder',
+                noRemindRate: 'Non-reminded Payment Rate',
+                julBreakdown: 'Jul Abandonment Breakdown',
+                type: 'Type',
+                refundOnly: 'Refund Only',
+                cancel: 'Order Cancelled',
+                return: 'Return/Refund',
+                badgeVolatile: 'Fluctuating',
+                satTitle: 'SHOPEE Chat Satisfaction (Jul vs Aug)',
+                satNote: 'Satisfaction changes after Aug feature launch',
+                localStores: 'Local Stores (LOCAL)',
+                crossStores: 'Cross-border Stores (CROSS)',
+                storeName: 'Store Name',
+                region: 'Region',
+                julSat: 'Jul Satisfaction',
+                augSat: 'Aug Satisfaction',
+                change: 'Change',
+                badgeImproved: 'Improved',
+                badgeBigImproved: 'Greatly Improved',
+                badgeDeclined: 'Declined',
+                badgeNew: 'New',
+                summary: 'Summary: ',
+                summaryText: 'Of 10 stores with satisfaction data: 7 improved, 2 declined, 1 new. Local stores avg +7.2pp — the new feature is effective.',
+                agentRadarTitle: 'Agent Radar Charts (Jul)',
+                agentRadarDims: 'Dims: Pre-sale 5-min Resp | Overall 5-min Resp | Conversion | Pre-sale Avg Resp Time | Overall Avg Resp Time | Volume | 5-min Reception',
+                compareTitle: 'Agent Comparison',
+                selectAgent1: 'Select Agent 1',
+                selectAgent2: 'Select Agent 2',
+                compare: 'Compare',
+                legend1: 'Account 1',
+                legend2: 'Account 2',
+                diff: 'Diff',
+                alertAgent: 'Please select two different agents',
+                platTitle: 'Platform Store Data',
+                avgReply: 'Avg Reply Rate',
+                sessionSat: 'Session Satisfaction',
+                totalSessions: 'Total Sessions',
+                activeStores: 'Active Stores',
+                shopRadarTitle: 'Store Radar Charts',
+                tiktokDims: 'Dims: Reply | Satisfaction | Response (min) | Sessions',
+                all: 'All',
+                id: 'Indonesia',
+                vn: 'Vietnam',
+                sg: 'Singapore',
+                ph: 'Philippines',
+                th: 'Thailand',
+                my: 'Malaysia',
+                shopCompare: 'Store Comparison',
+                selectShop1: 'Select Store 1',
+                selectShop2: 'Select Store 2',
+                alertShop: 'Please select two different stores',
+                replyRate: 'Reply Rate',
+                satRate: 'Satisfaction',
+                respTime: 'Response Time',
+                sessions: 'Sessions',
+                rating: 'Rating',
+                chatSat: 'Chat Satisfaction',
+                avgRating: 'Avg Store Rating',
+                shopeeDims: 'Dims: Reply | Chat Sat | First Resp (min) | Avg Resp (min) | Rating',
+                ratingScore: 'Rating',
+                footerSource: 'Source: Leyan Metabase CS health metrics + TIKTOK/LAZADA/SHOPEE store data',
+                footerUpdate: 'Updated: 2026-07-31 | Cross-border CS Management System',
+                radarPre5m: 'Pre-sale 5-min Resp',
+                radarOverall5m: 'Overall 5-min Resp',
+                radarConv: 'Conversion',
+                radarPreResp: 'Pre-sale Resp Time',
+                radarOverallResp: 'Overall Resp Time',
+                radarVolume: 'Volume',
+                radarRecv5m: '5-min Reception',
+                radarReply: 'Reply',
+                radarSat: 'Satisfaction',
+                radarSpeed: 'Response Speed',
+                radarSessions: 'Sessions',
+                radarChatSat: 'Chat Sat',
+                radarFirstResp: 'First Resp Time',
+                radarAvgResp: 'Avg Resp Time',
+                unitScore: 'pts',
+                excellent: 'Excellent',
+                good: 'Good',
+                below: 'Below Standard'
+            }
+        };
+        Object.assign(I18N.zh, {
+            title:'瀚什博壹客户健康数据看板', subtitle:'ORG 6952｜2026年1-7月经营与自动化健康指标',
+            cardMonthOrders:'7月订单数', cardMonthAmount:'7月订单金额', cardMonthMessages:'7月买家咨询消息', cardBotShare:'机器人售前接待占比', cardConvAdv:'机器人售前转化优势',
+            chgOrders:'↓ 19.0% vs 6月', chgAmount:'↓ 22.0% vs 6月', chgMessages:'↓ 35.7% vs 6月', aboveBotLine:'高于健康线 16.50pp', aheadHuman:'领先人工接待',
+            monthlyTitle:'1-7月经营趋势', month:'月份', orders:'订单量', mom:'订单环比', orderAmount:'订单金额', buyerMessages:'买家咨询消息', periodTotal:'周期合计',
+            healthTitle:'客户健康指标检查', benchmarkNote:'行业健康标杆保持原阈值，本期 9 项指标中 8 项达标、1 项异常。', currentValue:'本期值', benchmark:'行业健康标杆', status:'状态', healthy:'达标', abnormal:'异常',
+            mNonLeyan:'非乐聊人工接待占比', mBotShare:'机器人接待售前买家占比', mConvGap:'机器人与人工售前转化率差', mConvRatio:'转化优势占人工转化率比例', mBotCancel:'机器人弃单沟通率', mNonCod:'非 COD 催付开启占比', mReminder:'催付订单覆盖占比', mLogistics:'物流呵护订单占比', mRecoveryGap:'沟通与未沟通弃单挽回率差',
+            automationTitle:'自动化覆盖与自学习', activeAgents:'近7日登录客服', activeAccounts:'个活跃账号', autoReplies:'官方自动回复消息', automationInUse:'自动化持续使用', selfLearning:'模型自学习', enabled:'已开启', modelActive:'模型功能正常', knowledgeEnabled:'知识启用率', knowledgeRatio:'277 / 513 条', externalApi:'外部 API 消息', notUsed:'本期未使用',
+            actionTitle:'运营结论与建议', priority:'优先级', finding:'发现', recommendation:'建议', findingRecovery:'弃单沟通后的挽回率低于未沟通订单 12.61pp', recRecovery:'按站点、金额、取消原因和触达时间分层，重做沟通对象筛选与话术。', findingTrend:'5月订单达到峰值，6-7月连续回落', recTrend:'复盘5月活动与流量来源，检查投放、站点结构和复购承接。', findingKnowledge:'知识启用率为 54.0%，仍有 236 条未启用', recKnowledge:'建立周度审核机制，优先启用高频问题和高转化场景知识。',
+            diagnosisTitle:'健康诊断补充', diagnosisText:'机器人沟通后的弃单挽回率比人工高 1.21pp，说明机器人执行能力并非主要问题；当前更应优化哪些订单进入挽回、何时触达以及使用什么话术，而不是单纯增加沟通量。'
+        });
+        Object.assign(I18N.en, {
+            title:'Hans Customer Health Dashboard', subtitle:'ORG 6952 | Jan-Jul 2026 Business & Automation Health',
+            cardMonthOrders:'July Orders', cardMonthAmount:'July Order Value', cardMonthMessages:'July Buyer Inquiries', cardBotShare:'Bot Pre-sale Coverage', cardConvAdv:'Bot Conversion Advantage',
+            chgOrders:'↓ 19.0% vs Jun', chgAmount:'↓ 22.0% vs Jun', chgMessages:'↓ 35.7% vs Jun', aboveBotLine:'16.50pp above health line', aheadHuman:'Ahead of human service',
+            monthlyTitle:'Jan-Jul Business Trend', month:'Month', orders:'Orders', mom:'Order MoM', orderAmount:'Order Value', buyerMessages:'Buyer Inquiries', periodTotal:'Period Total',
+            healthTitle:'Customer Health Check', benchmarkNote:'Industry health benchmarks are unchanged. 8 of 9 metrics passed; 1 is abnormal.', currentValue:'Current', benchmark:'Industry Benchmark', status:'Status', healthy:'Healthy', abnormal:'Abnormal',
+            mNonLeyan:'Non-Leyan Human Service Share', mBotShare:'Bot Pre-sale Buyer Share', mConvGap:'Bot vs Human Pre-sale Conversion Gap', mConvRatio:'Conversion Advantage / Human Conversion', mBotCancel:'Bot Cancellation Communication Rate', mNonCod:'Non-COD Reminder Enabled', mReminder:'Payment Reminder Coverage', mLogistics:'Logistics Care Coverage', mRecoveryGap:'Communicated vs Uncommunicated Recovery Gap',
+            automationTitle:'Automation & Self-learning', activeAgents:'Agents Active in Last 7 Days', activeAccounts:'active accounts', autoReplies:'Official Auto Replies', automationInUse:'Automation in active use', selfLearning:'Model Self-learning', enabled:'Enabled', modelActive:'Model is active', knowledgeEnabled:'Knowledge Enable Rate', knowledgeRatio:'277 / 513 items', externalApi:'External API Messages', notUsed:'Not used this period',
+            actionTitle:'Findings & Actions', priority:'Priority', finding:'Finding', recommendation:'Recommendation', findingRecovery:'Recovery after communication is 12.61pp below uncommunicated orders', recRecovery:'Segment by site, value, cancellation reason and timing; redesign targeting and scripts.', findingTrend:'Orders peaked in May and declined in June-July', recTrend:'Review May campaigns and traffic sources; inspect acquisition, site mix and repeat purchase.', findingKnowledge:'Knowledge enable rate is 54.0%, with 236 items not enabled', recKnowledge:'Create weekly review and prioritize high-frequency, high-conversion knowledge.',
+            diagnosisTitle:'Additional Diagnosis', diagnosisText:'Bot recovery after communication is 1.21pp above human recovery, so bot execution is not the main issue. Optimize which orders enter recovery, when to contact them and what scripts to use instead of simply increasing contact volume.'
+        });
+        let currentLang = 'zh';
+        function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || (I18N.zh[key] || key); }
+        
+        // 非乐聊帐号的英文名
+        function agentName(agent) { return currentLang === 'en' && agent.name === '非乐聊帐号' ? 'Non-Leyan Account' : agent.name; }
+        
+        function setLanguage(lang) {
+            currentLang = lang;
+            document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+            document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+            document.title = t('title');
+            // 静态文本
+            document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+            // 动态内容重绘
+            destroyAllCharts();
+            if (document.getElementById('agentRadarGrid')) generateAgentRadarCharts();
+            generateShopRadarCharts('tiktok');
+            generateShopRadarCharts('shopee');
+            populateTables();
+            if (document.getElementById('agentComparisonResult')) document.getElementById('agentComparisonResult').style.display = 'none';
+            document.getElementById('tiktokShopComparison').style.display = 'none';
+            document.getElementById('shopeeShopComparison').style.display = 'none';
+        }
+        function destroyAllCharts() {
+            if (window.Chart) {
+                Object.values(Chart.instances || {}).forEach(c => { try { c.destroy(); } catch(e) {} });
+            }
+        }
+        // ===== 国际化结束 =====
+        
+        // 客服账号数据（7月）
+        const agentData = [
+            { name: 'SG Anta group', department: '客服部:SG', volume: 1413, preSale5m: 47.53, overall5m: 49.47, conversion: 12.38, preSaleAvgResponse: 1152, overallAvgResponse: 1577, reception5m: 41.33 },
+            { name: 'ID Anta group', department: '客服部:ID', volume: 8186, preSale5m: 15.89, overall5m: 18.31, conversion: 11.57, preSaleAvgResponse: 14842, overallAvgResponse: 14040, reception5m: 16.76 },
+            { name: 'MY Anta group', department: '客服部:MY', volume: 2442, preSale5m: 22.8, overall5m: 23.42, conversion: 12.87, preSaleAvgResponse: 19885, overallAvgResponse: 25432, reception5m: 13.39 },
+            { name: 'TH Anta group', department: '客服部:TH', volume: 4078, preSale5m: 4.01, overall5m: 4.86, conversion: 9.08, preSaleAvgResponse: 42954, overallAvgResponse: 42478, reception5m: 4.63 },
+            { name: 'CB Anta group', department: '客服部:CB', volume: 2978, preSale5m: 26.98, overall5m: 26.53, conversion: 4.74, preSaleAvgResponse: 2081, overallAvgResponse: 2109, reception5m: 4.84 },
+            { name: 'PH Anta group', department: '客服部:PH', volume: 3487, preSale5m: 42.43, overall5m: 47.61, conversion: 8.25, preSaleAvgResponse: 741, overallAvgResponse: 674, reception5m: 14.4 },
+            { name: '非乐聊帐号', department: '-', volume: 6191, preSale5m: 35.94, overall5m: 38.57, conversion: 13.95, preSaleAvgResponse: 15483, overallAvgResponse: 15891, reception5m: 38.57 }
+        ];
+        
+        // TIKTOK店铺数据
+        const tiktokShops = [
+            // TIKTOK本土店（15个）
+            { name: 'SALOMON Indonesia', region: 'ID', type: 'LOCAL', reply: 100, sat: 83.7, response: 3.3, sessions: 19387 },
+            { name: 'ANTA Philippines', region: 'PH', type: 'LOCAL', reply: 100, sat: 62.6, response: 8.1, sessions: 23267 },
+            { name: 'ANTA SPORTS VIỆT NAM', region: 'VN', type: 'LOCAL', reply: 99.57, sat: 68.8, response: 43.7, sessions: 11215 },
+            { name: 'Wilson Việt Nam', region: 'VN', type: 'LOCAL', reply: 98.59, sat: 73.9, response: 34.5, sessions: 8178 },
+            { name: 'FILA Singapore', region: 'SG', type: 'LOCAL', reply: 100, sat: 75, response: 25.7, sessions: 353 },
+            { name: 'Wilson TH', region: 'TH', type: 'LOCAL', reply: 100, sat: 66.7, response: 179.4, sessions: 698 },
+            { name: 'Anta Malaysia', region: 'MY', type: 'LOCAL', reply: 99.07, sat: 66.7, response: 30, sessions: 2242 },
+            { name: 'ANTA THAILAND', region: 'TH', type: 'LOCAL', reply: 100, sat: 75.8, response: 535.7, sessions: 2242 },
+            { name: 'ANTA Indonesia', region: 'ID', type: 'LOCAL', reply: 54.23, sat: 75, response: 13.6, sessions: 3388 },
+            { name: 'Anta Kids', region: 'VN', type: 'LOCAL', reply: 78.95, sat: 100, response: 102.3, sessions: 372 },
+            { name: 'Wilson Sportswear', region: 'VN', type: 'LOCAL', reply: 94.74, sat: 100, response: 221.7, sessions: 547 },
+            { name: 'ANTA FASHION VN', region: 'VN', type: 'LOCAL', reply: 96.88, sat: 100, response: 364, sessions: 369 },
+            { name: 'ANTA Singapore', region: 'SG', type: 'LOCAL', reply: 97.78, sat: 38.5, response: 39.8, sessions: 876 },
+            { name: 'Wilson Philippines', region: 'PH', type: 'LOCAL', reply: 100, sat: 85.7, response: 25.3, sessions: 900 },
+            { name: 'Wilson Singapore', region: 'SG', type: 'LOCAL', reply: 0, sat: 0, response: 0, sessions: 359 },
+            // TIKTOK跨境店（2个）
+            { name: 'FILA Store', region: 'SG', type: 'CROSS', reply: 100, sat: 0, response: 0, sessions: 8 },
+            { name: 'ANTA SPORTS GLOBAL', region: 'VN', type: 'CROSS', reply: 100, sat: 72.7, response: 26.6, sessions: 5346 }
+        ];
+        
+        // LAZADA店铺数据（14个本土店 + 4个跨境店）
+        const lazadaShops = [
+            // LAZADA本土店（14个）
+            { name: 'ANTA', region: 'TH', type: 'LOCAL', reply: 100 },
+            { name: 'ANTA Singapore', region: 'SG', type: 'LOCAL', reply: 100 },
+            { name: 'Salomon(TH)', region: 'TH', type: 'LOCAL', reply: 96.3 },
+            { name: 'ANTA MALAYSIA', region: 'MY', type: 'LOCAL', reply: 100 },
+            { name: 'Salomon Malaysia Official Store', region: 'MY', type: 'LOCAL', reply: 91.67 },
+            { name: 'Salomon(SG)', region: 'SG', type: 'LOCAL', reply: 100 },
+            { name: 'SALOMON(ID)', region: 'ID', type: 'LOCAL', reply: 100 },
+            { name: 'Wilson(SG)', region: 'SG', type: 'LOCAL', reply: 100 },
+            { name: 'Wilson(ID)', region: 'ID', type: 'LOCAL', reply: 100 },
+            { name: 'ANTA(ID)', region: 'ID', type: 'LOCAL', reply: 100 },
+            { name: 'FILA', region: 'SG', type: 'LOCAL', reply: 100 },
+            { name: 'Wilson Thailand', region: 'TH', type: 'LOCAL', reply: 91.3 },
+            { name: 'ANTA(PH)', region: 'PH', type: 'LOCAL', reply: 100 },
+            { name: 'ANTA FLAGSHIP STORE', region: 'VN', type: 'LOCAL', reply: 100 },
+            // LAZADA跨境店（4个）
+            { name: 'ANTA Global(MY)', region: 'MY', type: 'CROSS', reply: 100 },
+            { name: 'ANTA Global(VN)', region: 'VN', type: 'CROSS', reply: 100 },
+            { name: 'ANTA Global(TH)', region: 'TH', type: 'CROSS', reply: 100 },
+            { name: 'ANTA Global(PH)', region: 'PH', type: 'CROSS', reply: 100 }
+        ];
+        
+        // SHOPEE店铺数据（21个本土店 + 7个跨境店）
+        // 响应时长单位：小时
+        const shopeeShops = [
+            // SHOPEE本土店（21个）
+            { name: 'Wilson Basketball', region: 'PH', type: 'LOCAL', reply: 100, sat: '-', rating: 4.86, firstResponse: 1.44, avgResponse: 1.44 },
+            { name: 'Salomon Philippines', region: 'PH', type: 'LOCAL', reply: 100, sat: '-', rating: 4.82, firstResponse: 0.01, avgResponse: 0.01 },
+            { name: 'Wilson Philippines', region: 'PH', type: 'LOCAL', reply: 100, sat: '-', rating: 4.86, firstResponse: 0.02, avgResponse: 0.02 },
+            { name: 'ANTA Philippines', region: 'PH', type: 'LOCAL', reply: 100, sat: '-', rating: 4.9, firstResponse: 0.01, avgResponse: 0.01 },
+            { name: 'Wilson - Dụng Cụ Thể Thao', region: 'VN', type: 'LOCAL', reply: 92.68, sat: '-', rating: 4.95, firstResponse: null, avgResponse: null },
+            { name: 'Salomon(TH)', region: 'TH', type: 'LOCAL', reply: 94.1, sat: '-', rating: 4.91, firstResponse: 0.25, avgResponse: 0.29 },
+            { name: 'Wilson official', region: 'TH', type: 'LOCAL', reply: 98.15, sat: '-', rating: 4.92, firstResponse: 0.09, avgResponse: 0.10 },
+            { name: 'Wilson Official Store(MY)', region: 'MY', type: 'LOCAL', reply: 90.88, sat: '60.00%', rating: 4.92, firstResponse: 0.84, avgResponse: 0.86 },
+            { name: 'Wilson Official Store(SG)', region: 'SG', type: 'LOCAL', reply: 100, sat: '-', rating: 4.91, firstResponse: null, avgResponse: null },
+            { name: 'ANTA THAILAND', region: 'TH', type: 'LOCAL', reply: 95.76, sat: '-', rating: 4.92, firstResponse: 0.15, avgResponse: 0.21 },
+            { name: 'ANTA Singapore', region: 'SG', type: 'LOCAL', reply: 100, sat: '81.82%', rating: 4.91, firstResponse: null, avgResponse: 0.38 },
+            { name: 'Salomon Malaysia', region: 'MY', type: 'LOCAL', reply: 94.46, sat: '58.44%', rating: 4.91, firstResponse: 0.54, avgResponse: 0.57 },
+            { name: 'FILA Official Store', region: 'SG', type: 'LOCAL', reply: 100, sat: '-', rating: 4.91, firstResponse: null, avgResponse: 0.07 },
+            { name: 'ANTA MALAYSIA', region: 'MY', type: 'LOCAL', reply: 99.88, sat: '-', rating: 4.93, firstResponse: 0.07, avgResponse: 0.07 },
+            { name: 'Salomon Official Store', region: 'SG', type: 'LOCAL', reply: 100, sat: '66.67%', rating: 4.92, firstResponse: null, avgResponse: 0.77 },
+            { name: 'Anta Official Store', region: 'VN', type: 'LOCAL', reply: 83.7, sat: '-', rating: 4.89, firstResponse: null, avgResponse: null },
+            { name: 'Anta Kids Việt Nam', region: 'VN', type: 'LOCAL', reply: 98.11, sat: '-', rating: 4.95, firstResponse: null, avgResponse: null },
+            { name: 'ANTA RUNNING Sport Official', region: 'VN', type: 'LOCAL', reply: 86.95, sat: '-', rating: 4.87, firstResponse: null, avgResponse: null },
+            { name: 'WILSON Indonesia Official Store', region: 'ID', type: 'LOCAL', reply: 99.93, sat: '58.00%', rating: 4.93, firstResponse: null, avgResponse: null },
+            { name: 'SALOMON ID Official Store', region: 'ID', type: 'LOCAL', reply: 99.9, sat: '49.38%', rating: 4.95, firstResponse: null, avgResponse: null },
+            { name: 'ANTA Indonesia Official Store', region: 'ID', type: 'LOCAL', reply: 100, sat: '69.91%', rating: 4.92, firstResponse: null, avgResponse: null },
+            // SHOPEE跨境店（7个）
+            { name: 'FlLA Global Official Store', region: 'SG', type: 'CROSS', reply: 100, sat: '-', rating: 4.67, firstResponse: null, avgResponse: null },
+            { name: 'ANTA SS Store', region: 'PH', type: 'CROSS', reply: 50, sat: '-', rating: 4.94, firstResponse: null, avgResponse: null },
+            { name: 'ANTA Global Official Store', region: 'SG', type: 'CROSS', reply: 75, sat: '-', rating: 4.92, firstResponse: null, avgResponse: null },
+            { name: 'ANTA Sports Official Store(MY)', region: 'MY', type: 'CROSS', reply: 98.91, sat: '61.54%', rating: 4.92, firstResponse: null, avgResponse: null },
+            { name: 'ANTA Official Store(PH)', region: 'PH', type: 'CROSS', reply: 99.16, sat: '-', rating: 4.9, firstResponse: null, avgResponse: null },
+            { name: 'ANTA Official Store(TH)', region: 'TH', type: 'CROSS', reply: 100, sat: '47.54%', rating: 4.88, firstResponse: null, avgResponse: null },
+            { name: 'ANTA Sports Official Store(VN)', region: 'VN', type: 'CROSS', reply: 98.53, sat: '-', rating: 4.87, firstResponse: null, avgResponse: null }
+        ];
+        
+        // Tab switching
+        function switchTab(tabId, btn) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            btn.classList.add('active');
+        }
+        
+        // 客服六边形数据计算
+        function getAgentRadarData(agent) {
+            return {
+                labels: [t('radarPre5m'), t('radarOverall5m'), t('radarConv'), t('radarPreResp'), t('radarOverallResp'), t('radarVolume'), t('radarRecv5m')],
+                values: [
+                    { value: agent.preSale5m, unit: '%' },
+                    { value: agent.overall5m, unit: '%' },
+                    { value: agent.conversion, unit: '%' },
+                    { value: (agent.preSaleAvgResponse / 60).toFixed(1), unit: 'min' },
+                    { value: (agent.overallAvgResponse / 60).toFixed(1), unit: 'min' },
+                    { value: agent.volume, unit: '' },
+                    { value: agent.reception5m, unit: '%' }
+                ],
+                // 归一化数据用于雷达图显示
+                normalized: [
+                    agent.preSale5m,
+                    agent.overall5m,
+                    agent.conversion * 3,
+                    Math.max(0, 100 - agent.preSaleAvgResponse / 500),
+                    Math.max(0, 100 - agent.overallAvgResponse / 500),
+                    Math.min(100, agent.volume / 100),
+                    agent.reception5m
+                ]
+            };
+        }
+        
+        // 店铺六边形数据计算（TIKTOK）
+        function getTiktokShopRadarData(shop) {
+            return {
+                labels: [t('radarReply'), t('radarSat'), t('radarSpeed'), t('radarSessions')],
+                values: [
+                    { value: shop.reply, unit: '%' },
+                    { value: shop.sat || 0, unit: '%' },
+                    { value: shop.response, unit: 'min' },
+                    { value: shop.sessions, unit: '' }
+                ],
+                normalized: [
+                    shop.reply,
+                    shop.sat || 0,
+                    Math.max(0, 100 - shop.response / 5),
+                    Math.min(100, shop.sessions / 200)
+                ]
+            };
+        }
+        
+        // 店铺六边形数据计算（SHOPEE）
+        function getShopeeShopRadarData(shop) {
+            const satValue = shop.sat && shop.sat !== '-' ? parseFloat(shop.sat) : 0;
+            const ratingValue = shop.rating && shop.rating !== '-' ? parseFloat(shop.rating) : 0;
+            const firstResponseMin = shop.firstResponse ? (shop.firstResponse * 60).toFixed(0) : '-';
+            const avgResponseMin = shop.avgResponse ? (shop.avgResponse * 60).toFixed(0) : '-';
+            
+            // 响应时长归一化：越短越好，2小时=100分基准
+            const firstResponseScore = shop.firstResponse ? Math.max(0, 100 - (shop.firstResponse / 2) * 100) : 0;
+            const avgResponseScore = shop.avgResponse ? Math.max(0, 100 - (shop.avgResponse / 2) * 100) : 0;
+            
+            return {
+                labels: [t('radarReply'), t('radarChatSat'), t('radarFirstResp'), t('radarAvgResp'), t('ratingScore')],
+                values: [
+                    { value: shop.reply, unit: '%' },
+                    { value: satValue, unit: '%' },
+                    { value: firstResponseMin, unit: 'min' },
+                    { value: avgResponseMin, unit: 'min' },
+                    { value: ratingValue, unit: t('unitScore') }
+                ],
+                normalized: [
+                    shop.reply,
+                    satValue,
+                    firstResponseScore,
+                    avgResponseScore,
+                    ratingValue * 20  // 5分制转换为100分制
+                ]
+            };
+        }
+        
+        // 生成客服账号六边形图
+        function generateAgentRadarCharts() {
+            const grid = document.getElementById('agentRadarGrid');
+            grid.innerHTML = '';
+            const colors = ['#667eea', '#52c41a', '#faad14', '#ff4d4f', '#13c2c2', '#eb2f96', '#722ed1'];
+            
+            agentData.forEach((agent, index) => {
+                const card = document.createElement('div');
+                card.className = 'radar-card';
+                const canvasId = `agent-radar-${index}`;
+                card.innerHTML = `<h4>${agentName(agent)}</h4><canvas id="${canvasId}"></canvas>`;
+                grid.appendChild(card);
+                
+                const data = getAgentRadarData(agent);
+                setTimeout(() => {
+                    new Chart(document.getElementById(canvasId), {
+                        type: 'radar',
+                        data: {
+                            labels: data.labels.map((l, i) => `${l}\n(${data.values[i].value}${data.values[i].unit})`),
+                            datasets: [{
+                                data: data.normalized,
+                                backgroundColor: colors[index] + '33',
+                                borderColor: colors[index],
+                                borderWidth: 2,
+                                pointBackgroundColor: colors[index],
+                                pointRadius: 3
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            scales: { r: { beginAtZero: true, max: 100, ticks: { display: false }, grid: { color: '#e8e8e8' }, pointLabels: { font: { size: 9 } } } },
+                            plugins: { 
+                                legend: { display: false },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(context) {
+                                            const idx = context.dataIndex;
+                                            const val = data.values[idx];
+                                            return `${data.labels[idx]}: ${val.value}${val.unit}`;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }, 100);
+            });
+            
+            // 填充下拉框
+            const select1 = document.getElementById('selectAgent1');
+            const select2 = document.getElementById('selectAgent2');
+            select1.innerHTML = `<option value="">${t('selectAgent1')}</option>`;
+            select2.innerHTML = `<option value="">${t('selectAgent2')}</option>`;
+            agentData.forEach((agent, index) => {
+                select1.innerHTML += `<option value="${index}">${agentName(agent)}</option>`;
+                select2.innerHTML += `<option value="${index}">${agentName(agent)}</option>`;
+            });
+        }
+        
+        // 客服账号两两对比
+        let agentComparisonChart = null;
+        function compareAgents() {
+            const idx1 = document.getElementById('selectAgent1').value;
+            const idx2 = document.getElementById('selectAgent2').value;
+            if (idx1 === '' || idx2 === '' || idx1 === idx2) { alert(t('alertAgent')); return; }
+            
+            const agent1 = agentData[idx1];
+            const agent2 = agentData[idx2];
+            const data1 = getAgentRadarData(agent1);
+            const data2 = getAgentRadarData(agent2);
+            
+            if (agentComparisonChart) agentComparisonChart.destroy();
+            
+            agentComparisonChart = new Chart(document.getElementById('agentComparisonRadar'), {
+                type: 'radar',
+                data: {
+                    labels: data1.labels,
+                    datasets: [
+                        { label: agentName(agent1), data: data1.normalized, backgroundColor: '#667eea33', borderColor: '#667eea', borderWidth: 2, pointBackgroundColor: '#667eea' },
+                        { label: agentName(agent2), data: data2.normalized, backgroundColor: '#ff4d4f33', borderColor: '#ff4d4f', borderWidth: 2, pointBackgroundColor: '#ff4d4f' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    scales: { r: { beginAtZero: true, max: 100, ticks: { display: false }, grid: { color: '#e8e8e8' }, pointLabels: { font: { size: 11 } } } },
+                    plugins: { 
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const idx = context.dataIndex;
+                                    const datasetIndex = context.datasetIndex;
+                                    const data = datasetIndex === 0 ? data1 : data2;
+                                    const val = data.values[idx];
+                                    return `${context.dataset.label}: ${val.value}${val.unit}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            
+            document.getElementById('agent1Legend').textContent = agentName(agent1);
+            document.getElementById('agent2Legend').textContent = agentName(agent2);
+            document.getElementById('agentComparisonResult').style.display = 'block';
+            
+            // 差异表格
+            let diffHtml = `<table class="diff-table"><thead><tr><th>${t('metric')}</th><th>${agentName(agent1)}</th><th>${agentName(agent2)}</th><th>${t('diff')}</th></tr></thead><tbody>`;
+            data1.labels.forEach((label, i) => {
+                const v1 = data1.values[i];
+                const v2 = data2.values[i];
+                let diff = v2.value - v1.value;
+                let diffText = v1.unit === '' ? (diff > 0 ? '+' : '') + diff.toLocaleString() : (diff > 0 ? '+' : '') + diff.toFixed(2) + v1.unit;
+                let diffClass = diff > 0 ? 'diff-positive' : diff < 0 ? 'diff-negative' : '';
+                diffHtml += `<tr><td>${label}</td><td>${v1.value}${v1.unit}</td><td>${v2.value}${v2.unit}</td><td class="${diffClass}">${diffText}</td></tr>`;
+            });
+            diffHtml += '</tbody></table>';
+            document.getElementById('agentComparisonDiff').innerHTML = diffHtml;
+        }
+        
+        // 店铺六边形图
+        let shopRadarCharts = { tiktok: [], shopee: [] };
+        
+        function generateShopRadarCharts(platform, filter = 'all') {
+            const gridId = platform === 'tiktok' ? 'tiktokRadarGrid' : 'shopeeRadarGrid';
+            const grid = document.getElementById(gridId);
+            grid.innerHTML = '';
+            
+            const shops = platform === 'tiktok' ? tiktokShops : shopeeShops;
+            const filteredShops = filter === 'all' ? shops : shops.filter(s => s.region === filter);
+            
+            filteredShops.forEach((shop, index) => {
+                const card = document.createElement('div');
+                card.className = 'radar-card';
+                const canvasId = `${platform}-shop-radar-${index}`;
+                card.innerHTML = `<h4>${shop.name}</h4><canvas id="${canvasId}"></canvas>`;
+                grid.appendChild(card);
+                
+                const data = platform === 'tiktok' ? getTiktokShopRadarData(shop) : getShopeeShopRadarData(shop);
+                
+                setTimeout(() => {
+                    new Chart(document.getElementById(canvasId), {
+                        type: 'radar',
+                        data: {
+                            labels: data.labels.map((l, i) => {
+                                const v = data.values[i];
+                                return v.unit === '' ? `${l}\n(${v.value})` : `${l}\n(${v.value}${v.unit})`;
+                            }),
+                            datasets: [{
+                                data: data.normalized,
+                                backgroundColor: 'rgba(102, 126, 234, 0.2)',
+                                borderColor: '#667eea',
+                                borderWidth: 2,
+                                pointBackgroundColor: '#667eea',
+                                pointRadius: 3
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            scales: { r: { beginAtZero: true, max: 100, ticks: { display: false }, grid: { color: '#e8e8e8' }, pointLabels: { font: { size: 9 } } } },
+                            plugins: { 
+                                legend: { display: false },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(context) {
+                                            const idx = context.dataIndex;
+                                            const val = data.values[idx];
+                                            return `${data.labels[idx]}: ${val.value}${val.unit}`;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }, 100);
+            });
+            
+            // 填充下拉框
+            const select1Id = platform === 'tiktok' ? 'tiktokShop1' : 'shopeeShop1';
+            const select2Id = platform === 'tiktok' ? 'tiktokShop2' : 'shopeeShop2';
+            const select1 = document.getElementById(select1Id);
+            const select2 = document.getElementById(select2Id);
+            select1.innerHTML = `<option value="">${t('selectShop1')}</option>`;
+            select2.innerHTML = `<option value="">${t('selectShop2')}</option>`;
+            shops.forEach((shop, index) => {
+                select1.innerHTML += `<option value="${index}">${shop.name}</option>`;
+                select2.innerHTML += `<option value="${index}">${shop.name}</option>`;
+            });
+        }
+        
+        function filterShopRadar(platform, region, btn) {
+            btn.parentElement.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            generateShopRadarCharts(platform, region);
+        }
+        
+        // 店铺两两对比
+        let shopComparisonChart = null;
+        function compareShops(platform) {
+            const select1Id = platform === 'tiktok' ? 'tiktokShop1' : 'shopeeShop1';
+            const select2Id = platform === 'tiktok' ? 'tiktokShop2' : 'shopeeShop2';
+            const idx1 = document.getElementById(select1Id).value;
+            const idx2 = document.getElementById(select2Id).value;
+            if (idx1 === '' || idx2 === '' || idx1 === idx2) { alert(t('alertShop')); return; }
+            
+            const shops = platform === 'tiktok' ? tiktokShops : shopeeShops;
+            const shop1 = shops[idx1];
+            const shop2 = shops[idx2];
+            const getData = platform === 'tiktok' ? getTiktokShopRadarData : getShopeeShopRadarData;
+            const data1 = getData(shop1);
+            const data2 = getData(shop2);
+            
+            const radarId = platform === 'tiktok' ? 'tiktokShopRadar' : 'shopeeShopRadar';
+            if (shopComparisonChart) shopComparisonChart.destroy();
+            
+            shopComparisonChart = new Chart(document.getElementById(radarId), {
+                type: 'radar',
+                data: {
+                    labels: data1.labels,
+                    datasets: [
+                        { label: shop1.name, data: data1.normalized, backgroundColor: '#667eea33', borderColor: '#667eea', borderWidth: 2, pointBackgroundColor: '#667eea' },
+                        { label: shop2.name, data: data2.normalized, backgroundColor: '#ff4d4f33', borderColor: '#ff4d4f', borderWidth: 2, pointBackgroundColor: '#ff4d4f' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    scales: { r: { beginAtZero: true, max: 100, ticks: { display: false }, grid: { color: '#e8e8e8' }, pointLabels: { font: { size: 11 } } } },
+                    plugins: { 
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const idx = context.dataIndex;
+                                    const datasetIndex = context.datasetIndex;
+                                    const data = datasetIndex === 0 ? data1 : data2;
+                                    const val = data.values[idx];
+                                    return `${context.dataset.label}: ${val.value}${val.unit}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            
+            document.getElementById(`${platform}Shop1Legend`).textContent = shop1.name;
+            document.getElementById(`${platform}Shop2Legend`).textContent = shop2.name;
+            document.getElementById(`${platform}ShopComparison`).style.display = 'block';
+            
+            // 差异表格
+            let diffHtml = `<table class="diff-table"><thead><tr><th>${t('metric')}</th><th>${shop1.name}</th><th>${shop2.name}</th><th>${t('diff')}</th></tr></thead><tbody>`;
+            data1.labels.forEach((label, i) => {
+                const v1 = data1.values[i];
+                const v2 = data2.values[i];
+                let diff = typeof v1.value === 'number' && typeof v2.value === 'number' ? v2.value - v1.value : '-';
+                let diffText = diff === '-' ? '-' : (v1.unit === '' ? (diff > 0 ? '+' : '') + diff.toLocaleString() : (diff > 0 ? '+' : '') + diff.toFixed(2) + v1.unit);
+                let diffClass = diff > 0 ? 'diff-positive' : diff < 0 ? 'diff-negative' : '';
+                diffHtml += `<tr><td>${label}</td><td>${v1.value}${v1.unit}</td><td>${v2.value}${v2.unit}</td><td class="${diffClass}">${diffText}</td></tr>`;
+            });
+            diffHtml += '</tbody></table>';
+            document.getElementById(`${platform}ShopDiff`).innerHTML = diffHtml;
+        }
+        
+        // 填充表格（回复率<90%标红，满意率<70%标红）
+        function populateTables() {
+            // 清空表格（语言切换时重新填充）
+            ['tiktokLocalTable', 'tiktokCrossTable', 'lazadaLocalTable', 'lazadaCrossTable', 'shopeeLocalTable', 'shopeeCrossTable'].forEach(id => {
+                const tb = document.querySelector(`#${id} tbody`);
+                if (tb) tb.innerHTML = '';
+            });
+            // 辅助函数：判断是否达标
+            function replyClass(val) { return val < 90 ? ' style="color: #ff4d4f; font-weight: 600;"' : ''; }
+            function satClass(val) { return val < 70 ? ' style="color: #ff4d4f; font-weight: 600;"' : ''; }
+            function formatReply(val) { return `<span${replyClass(val)}>${val}%</span>`; }
+            function formatSat(val, suffix='%') { 
+                if (val === '-' || val === 0) return '-';
+                return `<span${satClass(val)}>${val}${suffix}</span>`;
+            }
+            const ratingText = { excellent: t('excellent'), good: t('good'), danger: t('below') };
+            
+            // TIKTOK
+            tiktokShops.filter(s => s.type === 'LOCAL').sort((a, b) => b.sessions - a.sessions).forEach(shop => {
+                const rating = shop.reply >= 95 && shop.sat >= 70 ? 'excellent' : shop.reply >= 90 ? 'good' : 'danger';
+                document.querySelector('#tiktokLocalTable tbody').innerHTML += `<tr><td><strong>${shop.name}</strong></td><td>${shop.region}</td><td>${formatReply(shop.reply)}</td><td>${formatSat(shop.sat)}</td><td>${shop.response}min</td><td>${shop.sessions.toLocaleString()}</td><td><span class="badge badge-${rating}">${ratingText[rating]}</span></td></tr>`;
+            });
+            tiktokShops.filter(s => s.type === 'CROSS').forEach(shop => {
+                const rating = shop.reply >= 95 && shop.sat >= 70 ? 'excellent' : 'good';
+                document.querySelector('#tiktokCrossTable tbody').innerHTML += `<tr><td><strong>${shop.name}</strong></td><td>${shop.region}</td><td>${formatReply(shop.reply)}</td><td>${formatSat(shop.sat)}</td><td>${shop.response}min</td><td>${shop.sessions.toLocaleString()}</td><td><span class="badge badge-${rating}">${ratingText[rating]}</span></td></tr>`;
+            });
+            
+            // LAZADA
+            lazadaShops.filter(s => s.type === 'LOCAL').forEach(shop => {
+                const replyVal = parseFloat(shop.reply);
+                const rating = replyVal >= 95 ? 'excellent' : replyVal >= 90 ? 'good' : 'danger';
+                document.querySelector('#lazadaLocalTable tbody').innerHTML += `<tr><td><strong>${shop.name}</strong></td><td>${shop.region}</td><td>${formatReply(replyVal)}</td><td><span class="badge badge-${rating}">${ratingText[rating]}</span></td></tr>`;
+            });
+            lazadaShops.filter(s => s.type === 'CROSS').forEach(shop => {
+                const replyVal = parseFloat(shop.reply);
+                const rating = replyVal >= 95 ? 'excellent' : replyVal >= 90 ? 'good' : 'danger';
+                document.querySelector('#lazadaCrossTable tbody').innerHTML += `<tr><td><strong>${shop.name}</strong></td><td>${shop.region}</td><td>${formatReply(replyVal)}</td><td><span class="badge badge-${rating}">${ratingText[rating]}</span></td></tr>`;
+            });
+            
+            // SHOPEE
+            shopeeShops.filter(s => s.type === 'LOCAL').forEach(shop => {
+                const replyVal = parseFloat(shop.reply);
+                const satVal = shop.sat && shop.sat !== '-' ? parseFloat(shop.sat) : null;
+                const rating = replyVal >= 95 && (!satVal || satVal >= 70) ? 'excellent' : replyVal >= 90 ? 'good' : 'danger';
+                document.querySelector('#shopeeLocalTable tbody').innerHTML += `<tr><td><strong>${shop.name}</strong></td><td>${shop.region}</td><td>${formatReply(replyVal)}</td><td>${satVal ? formatSat(satVal) : '-'}</td><td>${shop.rating || '-'}</td><td><span class="badge badge-${rating}">${ratingText[rating]}</span></td></tr>`;
+            });
+            shopeeShops.filter(s => s.type === 'CROSS').forEach(shop => {
+                const replyVal = parseFloat(shop.reply);
+                const satVal = shop.sat && shop.sat !== '-' ? parseFloat(shop.sat) : null;
+                const rating = replyVal >= 95 && (!satVal || satVal >= 70) ? 'excellent' : replyVal >= 90 ? 'good' : 'danger';
+                document.querySelector('#shopeeCrossTable tbody').innerHTML += `<tr><td><strong>${shop.name}</strong></td><td>${shop.region}</td><td>${formatReply(replyVal)}</td><td>${satVal ? formatSat(satVal) : '-'}</td><td>${shop.rating || '-'}</td><td><span class="badge badge-${rating}">${ratingText[rating]}</span></td></tr>`;
+            });
+        }
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            if (document.getElementById('agentRadarGrid')) generateAgentRadarCharts();
+            generateShopRadarCharts('tiktok');
+            generateShopRadarCharts('shopee');
+            populateTables();
+        });
+    </script>
+</body>
+</html>
